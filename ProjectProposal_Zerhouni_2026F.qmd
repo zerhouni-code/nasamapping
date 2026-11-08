@@ -1,0 +1,109 @@
+---
+title: "Data Science Project Plan"
+format: html
+author: "Zak Zerhouni, Zeynep Yilmaz, Salme Hollas"
+bibliography: reference.bib
+---
+# Data Science Weather Forecasting with Open API Data
+
+## Introduction
+
+The application's title will be Weather Forecasting with NASA Open API data.
+
+Collaborators: Salme Hollas, Zeynep Yilmaz, Zak Zerhouni
+
+Course: DATA-413-001.2026F
+
+Title: Weather Forecaster and Visualizer
+
+## Data and Description
+
+The Shiny App will pull data from NASA's public APIs and then run the data through a forecasting model to output a forecast. Historical data will be split into training and test sets to measure the predictive accuracy of our model.
+
+Providing enough data can be modeled efficiently enough, we will then build an animated visual representation of the predicted rainfall on a two dimensional map.
+
+NASA's POWER and IMERG APIs are the sources for data in this proposal.
+
+https://power.larc.nasa.gov [@nasa_power]
+
+https://gpm.nasa.gov/data/imerg [@nasa_imerg]
+
+## Foundational Literature
+
+The Brier Score proposed in Glen Brier's 1950 work serves as the fundamental metric for evaluating a forecasting model to develop, and analyzing the performance [@Brier1950].
+
+## Questions of Interest
+
+The use cases of this application are straightforward. The dashboard will provide tables of point location weather data, as well as boundary defined weather data. This will be a useful resource for students, or anyone interested in weather forecasting.
+
+We are investigating what methodologies can improve the performance of weather forecasting for an individual who wants to actively generate a weather forecast. These forecasts are done without the large scale ensemble models or big data access done by institutional weather forecasts, and so provide access to the methodology producing a forecast independent of networking to such resources.
+
+## Application Layout
+
+The application will have a landing page with a navigation bar that takes the user to pages with different features.
+
+A data query page will be a provide an interface to get the data table for a requested location or region.
+
+Users should be able to view and sort the data as a table on the data query page. They should also have access to export the data queried as a common data format such as csv.
+
+A weather forecast page will provide a point or regional weather forecast.
+
+A methodology page will present the form of our selected model.
+
+A vignette will then provide a summarty and explanation of the applications goals and how it should be used.
+
+## Numerical and Graphical Analysis
+
+By selecting a date they should be able to get a point estimate for a longitude and latitude. The user should be able to define a rectangular boundary (for the simplicity of selecting interpolation points) and get a forecast for that region as well.
+
+Currently the model is being developed as a logistic regression for precipitation. Provided improvements continue to be successful, we have the option of incorporating linear discriminant analysis, quadratic discriminant analysis as competing prediction methodologies. When we extend the modeling to quantitative values such as temperature, we will use multiple linear regression, and potentially other generalized linear models such as additive models.
+
+When a region is selected a heat map could potentially be produced of temperatures to a granulairty that is allowed by the APIs utilized.
+
+Ideally, a graphic representing clouds related to precipitation would also be available, provided the implementation is successful.
+
+
+
+## Ethical Considerations
+
+The main ethical considerations of this project are considerate use of the public APIs without overburdening the host servers, or causing any service disruptions. As we are using publicly available data that does not expose any individuals to danger, it should not be difficult to complete the project without serious risk of an ethical violation.
+
+Additionally, we must inform users that the weather forecasts on the website are for academic purposes only and should not be relied on for real world use. This should be mentioned so no user is misled to believe that they can use these student developed forecasts without risk to their life or property in extreme weather conditions.
+
+## Project Work Assignments
+
+Zak Zerhouni: Literature Review, Statistical Modeling and API handling 
+
+Zeynep Yilmaz: Shiny App Implementation, UI and Server Management
+
+Salme Hollas: Modeling Analysis, Result Reporting, and Vignette Development
+
+All three project collaborators will manage proposed changes through the project GitHub at:
+
+https://github.com/zerhouni-code/nasamapping
+
+## Development Schedule
+
+-  Nov 11: Gathering of Data                                
+
+- Nov 15: Data Preparation                                  
+
+- Nov 17: Shiny App Page Layout Completion                  
+
+- Nov 18: Point Prediction Modeling Completion             
+
+- Nov 19: Modeling Analysis Draft                           
+
+- Nov 23: Regional Prediction Modeling Completion           
+
+- Nov 24: Shiny App Data Rendering and Plotting Completion  
+
+- Nov 25: Final Report and Vignette Draft                   
+
+- Nov 26: Code Cutoff                                       
+
+- Nov 30: Vignette Finalized                                
+
+## Addendum
+
+As additional proposed step is to purchase a personal sensor for various variables of interest, (for example, solar radiation intensity, pressure, humidity) and connect the sensor to the most recent available public data. we would then have the model update it's output based off of a personal sensor reading from this device. This would be a sequential methodology where we make an update until it rains.
