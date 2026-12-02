@@ -62,8 +62,6 @@ When a region is selected a heat map could potentially be produced of temperatur
 
 Ideally, a graphic representing clouds related to precipitation would also be available, provided the implementation is successful.
 
-
-
 ## Ethical Considerations
 
 The main ethical considerations of this project are considerate use of the public APIs without overburdening the host servers, or causing any service disruptions. As we are using publicly available data that does not expose any individuals to danger, it should not be difficult to complete the project without serious risk of an ethical violation.
