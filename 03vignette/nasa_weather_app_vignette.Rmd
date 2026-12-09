@@ -1,0 +1,169 @@
+---
+title: "NASA Weather Tools: "
+subtitle: "Vignette Entry on Data Sources, Forecasting, and ShinyApp Deployment"
+author: "Zak Zerhouni"
+date: "`r format(Sys.Date(), '%B %d, %Y')`"
+output:
+  html_document:
+    toc: true
+    toc_depth: 3
+    number_sections: true
+bibliography: references.bib
+link-citations: true
+vignette: >
+  %\VignetteIndexEntry{NASA Weather Tools}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(eval = FALSE, echo = TRUE, comment = "#>")
+```
+
+```{css, echo = FALSE, eval = TRUE}
+/* Bibliography: space between entries */
+#refs > div {
+  margin-bottom: 0.9em;
+  line-height: 1.5;
+}
+```
+
+# Purpose
+
+This project demonstrates techniques in weather forecasting with publicly available data. The Shiny app in `nasa_weather_app.R` has two working parts:
+
+1. **Daily weather at a spot** retrieves NASA POWER daily values for a point you click on a map.
+2. **Rain forecast for a region** forecasts the chance of rain over a region for the next three hours from NASA satellite rain data, using the STEPS ensemble method as implemented in pysteps [@bowler2006; @pulkkinen2019].
+
+A Home page introduces the project and a References tab lists the data and software used. Map backgrounds come from OpenStreetMap [@osmcopyright].
+
+This document explains what the app does, where its data come from, how the forecast is produced and checked, and what its limits are.
+
+# Background and related work
+
+A basic connection is established to the NASA power website for reference to resources available with weather point estimates.
+
+When extending the exercise to forecasting preciption, limitations in modeling techniques that could be successfully implemented necessitated using the IMERG database instead. This was used to employ short range forecasting of rain of zero to six hours, commonly known as *nowcasting*. 
+
+This is usually extrapolated form radar rain images along their recent motion. However, because radar coverage is incomplete in many parts of the world, techniques using the satellite precipitation records available from IMERG can serve as an alternative as employed by [@rahimi2023] and [@smith2024]. Optical flow methods are used to check the difference between one image and the next to develop a motion field to track rain movements.
+
+The STEPS (Short-Term Ensemble Prediction System) adds random perturbations to the nowcasting methodology to represent forecast uncertainly [@bowler2006]. With its online documentation and software, pysteps offers an open-source Python implementation of this technique, and we have applied the published pysteps method to IMERG rain estimates. [@pulkkinen2019; @pystepsdocs].
+
+# Data sources
+
+| Source | What the app uses | Details |
+|---|---|---|
+| NASA POWER daily API | Daily point values: temperature at 2 m, precipitation, wind speed at 10 m, solar irradiance, relative humidity at 2 m | Typical latency about 2--3 days for weather values and 5--7 days for solar values [@powerfaq; @powerdocs] |
+| NASA GPM IMERG Early, half-hourly (GPM_3IMERGHHE, V07) | Precipitation rate (mm/hr) on a 0.1° grid, every 30 minutes | The Early run arrives about 4 hours after observation [@imergearly; @huffman2023tech; @huffman2023atbd] |
+| OpenStreetMap | Map tiles | Attribution and license terms [@osmcopyright] |
+
+IMERG files are found through NASA's Common Metadata Repository (CMR), downloaded with a NASA Earthdata login, and cropped to the chosen region. The variable read from each file is the half-hourly precipitation rate stored in the `//Grid/precipitation` subdataset.
+
+# How the app is built
+
+The app is one R file with eight sections: settings, the POWER request functions, region and NASA-frame helpers, the Python/STEPS bridge, the interface, the two server sections, and the app call.
+
+R handles the interface, the NASA downloads, and using OpenDataMap as the backgroup map in the interactive mapping portions of the application. STEPS itself runs in Python, which is initiated by R code in the ShinyApp. R writes the rain data frames called from the IMERG API to a raw binary file. The Python script then reads them, and produces the ensemble model predictions. The chance-of-rain maps are passed back to R to be rendered in an animation of the weather forecast.
+
+```
+click on map ──► region box ──► IMERG frames (CMR + Earthdata download, cached)
+                                      │
+                                      ▼
+                         pysteps / STEPS (Python process)
+                                      │
+                                      ▼
+            6 chance-of-rain maps (30 ... 180 min) ──► leaflet maps in the app
+```
+
+Downloaded frames are cached in a `nowcast_cache` folder, cropped to the requested region, so repeating a region is fast.
+
+# Setup
+
+**R packages.** The app installs any missing package on start: `shiny`, `bslib`, `leaflet`, `httr2`, `jsonlite` and `terra`.
+
+**Python with pysteps.** Create a conda environment containing pysteps and its dependencies (including OpenCV for the Lucas-Kanade motion estimate), for example:
+
+```{bash}
+conda create -n pysteps -c conda-forge python=3.11 pysteps opencv
+```
+
+**NASA Earthdata login.** Create a free Earthdata account and store the login at the path `~/.netrc` with chmod permissions `600`:
+
+```
+machine urs.earthdata.nasa.gov login YOUR_USERNAME password YOUR_PASSWORD
+```
+
+**Run the app.** Open `nasa_weather_app.R` in RStudio and press *Run App*.
+
+# Using the app
+
+## Home
+
+The Home page states the purpose of the project and has two buttons that open the POWER and STEPS tabs.
+
+## Daily weather (POWER)
+
+Choose a mode, then click a spot on the map:
+
+- **All values for one day.** Pick a date. The popup lists all five parameters for that day. Any value NASA cannot supply is shown as *unavailable*.
+- **A range of dates for one parameter.** Pick a parameter and a date range. The popup shows the mean, minimum and maximum, and how many days were unavailable.
+
+The date pickers stop three days before today, the typical newest weather date, and a line in the sidebar states the expected newest dates for weather and for solar data.
+
+## Rain forecast (STEPS)
+
+1. Click the map to choose the **center** of a region to forecast. The map zooms to the region box.
+2. Set the **region size** (half-height from 4° to 12°).
+3. There is an option to **Replay an earlier time** which allows the user to choose a date and time (UTC). The app then loads what was historically recorded during the time period the forecast projects over to allow a comparison.
+4. Press **Run forecast**. The app downloads the needed frames, runs STEPS, and stores six rendered maps.
+5. Use the slider, or the **Play animation** button, to step through 30, 60, ..., 180 minutes from the newest satellite frame, or the historical time selected.
+
+The map colors show the chance of rain on a viridis scale in bands (1--5%, 5--10%, 10--20%, 20--40%, 40--60%, 60--80%, 80--100%), with cells under 1% left clear. In replay mode with *side-by-side* ticked, a second map shows where rain was recorded for the same time, and the two maps pan and zoom together. The information box lists the region, the newest frame used, the forecast times, and, in replay mode, the verification scores described below.
+
+Regions are limited to latitudes within 60° of the equator and may not cross the date line.
+
+## References
+
+The References tab links the data sources and software documentation.
+
+# How the forecast is made
+
+For a chosen region and start time (the *origin*, the time of the newest input frame):
+
+1. **Input.** The app takes the last three IMERG frames (one hour).
+2. **Motion.** pysteps estimates a motion field with the Lucas-Kanade optical flow method.
+3. **Ensemble.** STEPS extrapolates the latest rain field along the motion field and adds stochastic variation: the rain field is split into spatial scales. Each scale evolves with an autoregressive model, spatially correlated noise is added, and the motion field itself is perturbed. A step called probability matching keeps the rain-rate distribution realistic [@bowler2006; @pulkkinen2019]. The app uses 20 ensemble members.
+4. **Probability.** The chance of rain at a cell and lead time is the share of ensemble members with a rain rate of at least 0.1 mm/hr:
+
+$$ p_{ij}(\tau) = \frac{1}{M}\sum_{m=1}^{M} \mathbf{1}\{ R^{(m)}_{ij}(\tau) \ge 0.1\ \text{mm/hr} \}, \quad M = 20 $$
+
+5. **Dry scenes.** If fewer than ten cells are raining in the newest frame, there is nothing to move, and the chance of rain is set to 0% everywhere.
+
+The forecast is built from rain data only. Weather variables from the POWER tab are not used by the forecast.
+
+# Checking the forecast
+
+In replay mode the app compares forecasts with the satellite record that followed, using the **Brier score** [@brier1950], the mean squared difference between the forecast probability $p$ and the outcome $o$ (1 if rain at least 0.1 mm/hr was recorded, 0 otherwise):
+
+$$ BS = \frac{1}{N}\sum_{k=1}^{N} (p_k - o_k)^2 $$
+
+Lower is better. The app reports the score for STEPS beside a simple reference called *persistence* (assume what is raining at the origin keeps raining), for each of the six lead times. A forecast with skill beats the reference, and the skill score $1 - BS_{\text{forecast}}/BS_{\text{reference}}$ summarizes the improvement.
+
+During development the same approach was run over a week of IMERG data for an eastern United States region. The main findings were:
+
+- STEPS had lower Brier scores than persistence and than a constant (climatology-like) forecast at every lead time tested.
+- The probabilities were over-confident: a stated chance such as 80% verified less often than 80%. Over-dispersion of this kind is typical of raw ensembles, and no recalibration is applied in the app.
+
+These findings come from one region and one week and should not be read as general performance.
+
+# Limitations
+
+- **Data delay.** The newest Early IMERG frame is hours old, so many forecast times are already in the past when the forecast is made. The app labels such runs as hindcasts.
+- **Method.** The method extrapolates existing rain. It cannot predict rain that forms or dies out, which limits skill at longer lead times, especially for convective rain. No weather model is blended in.
+- **Radar versus satellite.** The method was developed for radar, and satellite estimates are coarser (about 10 km) and have their own errors [@huffman2023atbd; @smith2024].
+
+# Deployment notes
+
+The POWER tab alone can be hosted on standard R hosts such as shinyapps.io [@shinyappsio]. The full app requires a Python installation with pysteps, and an Earthdata login. This requires a container-based host, and the login must be supplied as a hidden file to avoid abuse of the provided API key.
+
+# References

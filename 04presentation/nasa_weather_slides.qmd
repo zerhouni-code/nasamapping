@@ -1,0 +1,157 @@
+---
+title: "NASA Weather Tools"
+subtitle: "Daily point weather and satellite rain nowcasting in a Shiny app"
+author: "Zak Zerhouni, Zeynep Yilmaz, Salme Hollas"
+date: today
+date-format: long
+bibliography: references.bib
+format:
+  revealjs:
+    theme: simple
+    slide-number: true
+    transition: fade
+    incremental: false
+    code-overflow: wrap
+    reference-location: document
+    include-in-header:
+      text: "<style>.small { font-size: 0.75em; }</style>"
+execute:
+  eval: false
+  echo: true
+---
+
+## What the app does
+
+Two tools, one Shiny app (`nasa_weather_app.R`):
+
+1. **Daily weather at a spot** – NASA POWER values for any point you click on the map from OpenStreetMap backgrounds [@osmcopyright].
+
+2. **Rain forecast for a region** – chance of rain for the next 3 hours from NASA satellite data, using STEPS via pysteps [@bowler2006; @pulkkinen2019].
+
+## NASA Power Climate Data
+
+- Provides a point esimate from the NASA Power climatology database. 
+- Has a time lag for most data points.
+- Provides temperature, precipitation, wind direction, solar irradiance, and relative humidity
+
+## STEPS Forecasting
+
+- Nowcasting is used to provide a rain forecasts up to 3 hours ahead
+- Usually built from radar, but radar coverage has gaps worldwide
+- IMERG satellite rain fills the gap [@rahimi2023; @smith2024]
+- Optical flow tracks how rain moves between images
+- STEPS adds random perturbations to express uncertainty [@bowler2006]
+
+## Data Source Uses
+
+::: {.small}
+| Source | Used for | Latency |
+|---|---|---|
+| NASA POWER daily API | Temp, precip, wind, solar, humidity at a point | ~2–3 days (weather), ~5–7 days (solar) [@powerfaq] |
+| GPM IMERG Early (V07) | Rain rate, 0.1° grid, every 30 min | ~4-6 hours [@imergearly] |
+| OpenStreetMap | Map tiles | — |
+:::
+
+## Architecture
+
+- **R**: interface, NASA downloads, leaflet maps
+- **Python**: pysteps runs the STEPS ensemble
+- Data handed between them as a raw binary file
+
+```
+click map ─► region box ─► IMERG frames (cached)
+                                │
+                                ▼
+                     pysteps / STEPS (Python)
+                                │
+                                ▼
+          6 chance-of-rain maps (30–180 min) ─► leaflet
+```
+
+## Setup
+
+**R packages** – installed automatically on start (`shiny`, `bslib`, `leaflet`, `httr2`, `jsonlite`, `terra`)
+
+**Python**
+
+```{bash}
+conda create -n pysteps -c conda-forge python=3.11 pysteps opencv
+```
+
+**Earthdata login** – in `~/.netrc` (permissions `600`)
+
+```
+machine urs.earthdata.nasa.gov login USER password PASS
+```
+
+**Run** – open `nasa_weather_app.R` → *Run App*
+
+## How to use the point weather estimate from NASA Power
+
+Click a spot, then choose a mode:
+
+- **One day, all values** – popup shows all 5 parameters
+- **Date range, one parameter** – mean, min, max, and count of missing days
+
+Date pickers stop 3 days before today (newest typical data).
+
+## Using it: rain forecast (STEPS)
+
+1. Click to set the region **center**
+2. Set region **size** (4°–12° half-height)
+3. Optional: **replay** a past time to compare with what happened
+4. **Run forecast** → 6 maps
+5. Slide or **Play** through 30–180 min
+
+::: {.small}
+Viridis bands from 1% to 100%; replay can show forecast and observed side by side. Regions must stay within 60° of the equator and off the date line.
+:::
+
+## How the forecast works
+
+1. **Input**: last 3 IMERG frames (1 hour)
+2. **Motion**: Lucas-Kanade optical flow
+3. **Ensemble**: 20 STEPS members – scale-split AR models, correlated noise, perturbed motion, probability matching
+4. **Probability**: share of members with ≥ 0.1 mm/hr
+
+$$ p_{ij}(\tau) = \frac{1}{M}\sum_{m=1}^{M} \mathbf{1}\{ R^{(m)}_{ij}(\tau) \ge 0.1 \}, \quad M = 20 $$
+
+::: {.small}
+Fewer than 10 raining cells → forecast is 0% everywhere. POWER data is not used.
+:::
+
+## Checking the forecast
+
+**Brier score** – lower is better [@brier1950]
+
+$$ BS = \frac{1}{N}\sum_{k=1}^{N} (p_k - o_k)^2 $$
+
+Compared against **persistence** ("what's raining keeps raining"):
+skill $= 1 - BS_{\text{STEPS}} / BS_{\text{persistence}}$
+
+**Test: 1 week, eastern US**
+
+- STEPS beat persistence and climatology at every lead time
+- But over-confident: "80%" verified less than 80% of the time
+
+::: {.small}
+One region, one week — not general performance.
+:::
+
+## Limitations
+
+- **Data delay** – IMERG Early is hours old, so many "forecasts" are really hindcasts
+- **Extrapolation only** – can't predict rain forming or dying out; weak for convection
+- **Satellite vs radar** – coarser (~10 km) with its own errors [@huffman2023atbd; @smith2024]
+
+## Deployment
+
+- **POWER tab alone** → standard hosts like shinyapps.io [@shinyappsio]
+- **Full app** → needs Python + pysteps + Earthdata login
+  - Requires a container-based host
+  - Keep the login in a hidden file
+
+## References {.scrollable .small}
+
+::: {#refs}
+:::
